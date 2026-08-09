@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 
 import { escapeHtml, sanitizeText } from "@/lib/sanitize";
 import { registrationSchema } from "@/lib/validation";
@@ -8,25 +8,42 @@ import type { RegistrationFormData } from "@/types/registration";
 export const runtime = "nodejs";
 
 function getMailConfig() {
-  const { EMAIL_HOST, EMAIL_PORT, EMAIL_USER, EMAIL_PASS, ADMIN_EMAIL } =
-    process.env;
+  const { RESEND_API_KEY, RESEND_FROM_EMAIL, ADMIN_EMAIL } = process.env;
 
-  if (!EMAIL_HOST || !EMAIL_PORT || !EMAIL_USER || !EMAIL_PASS || !ADMIN_EMAIL) {
+  if (!RESEND_API_KEY || !RESEND_FROM_EMAIL || !ADMIN_EMAIL) {
     throw new Error("Email service is not configured.");
   }
 
-  const port = Number.parseInt(EMAIL_PORT, 10);
+  return {
+    apiKey: RESEND_API_KEY,
+    fromEmail: RESEND_FROM_EMAIL,
+    adminEmail: ADMIN_EMAIL,
+  };
+}
 
-  if (!Number.isInteger(port) || port <= 0) {
-    throw new Error("Email service port is invalid.");
+function getResendErrorDetails(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return { message: "Unknown Resend error" };
   }
 
+  const resendError = error as {
+    message?: unknown;
+    name?: unknown;
+    code?: unknown;
+    statusCode?: unknown;
+  };
+
   return {
-    host: EMAIL_HOST,
-    port,
-    user: EMAIL_USER,
-    pass: EMAIL_PASS,
-    adminEmail: ADMIN_EMAIL,
+    name: typeof resendError.name === "string" ? resendError.name : undefined,
+    message:
+      typeof resendError.message === "string"
+        ? resendError.message
+        : "Unknown Resend error",
+    code: typeof resendError.code === "string" ? resendError.code : undefined,
+    statusCode:
+      typeof resendError.statusCode === "number"
+        ? resendError.statusCode
+        : undefined,
   };
 }
 
@@ -112,27 +129,34 @@ export async function POST(request: Request) {
     }
 
     const config = getMailConfig();
-    const transporter = nodemailer.createTransport({
-      host: config.host,
-      port: config.port,
-      secure: config.port === 465,
-      auth: {
-        user: config.user,
-        pass: config.pass,
-      },
-    });
+    const resend = new Resend(config.apiKey);
 
-    await transporter.sendMail({
-      from: `"Riley Green Registration" <${config.user}>`,
-      to: config.adminEmail,
-      replyTo: parsed.data.email,
-      subject: "New Riley Green Registration",
-      html: buildRegistrationEmail(parsed.data),
-    });
+    try {
+      console.info("Sending registration email with Resend");
+      const { data, error } = await resend.emails.send({
+        from: `Riley Green Registration <${config.fromEmail}>`,
+        to: [config.adminEmail],
+        replyTo: parsed.data.email,
+        subject: "New Riley Green Registration",
+        html: buildRegistrationEmail(parsed.data),
+      });
+
+      if (error) {
+        console.error("Resend email delivery failed", getResendErrorDetails(error));
+        throw new Error("Resend could not deliver the registration email.");
+      }
+
+      console.info("Registration email sent successfully with Resend", {
+        emailId: data?.id,
+      });
+    } catch (error) {
+      console.error("Registration email submission failed", getResendErrorDetails(error));
+      throw error;
+    }
 
     return NextResponse.json({ message: "Registration submitted." });
   } catch (error) {
-    console.error("Registration submission failed:", error);
+    console.error("Registration submission failed", getResendErrorDetails(error));
 
     return NextResponse.json(
       { message: "Unable to submit registration right now." },

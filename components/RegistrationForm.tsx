@@ -82,13 +82,30 @@ export function RegistrationForm() {
   });
 
   const onSubmit = async (data: RegistrationFormData) => {
-    const response = await fetch("/api/register", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(data),
-    });
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 25_000);
+    let response: Response;
+
+    try {
+      response = await fetch("/api/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(data),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new Error(
+          "The email service is taking too long to respond. Please try again later.",
+        );
+      }
+
+      throw error;
+    } finally {
+      window.clearTimeout(timeout);
+    }
 
     const payload = (await response.json().catch(() => null)) as {
       message?: string;

@@ -12,17 +12,16 @@
     "@hookform/resolvers": "latest",
     "lucide-react": "latest",
     "next": "15",
-    "nodemailer": "latest",
     "react": "latest",
     "react-dom": "latest",
     "react-hook-form": "latest",
+    "resend": "^6.18.1",
     "sonner": "latest",
     "zod": "latest"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "latest",
     "@types/node": "latest",
-    "@types/nodemailer": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "autoprefixer": "latest",
